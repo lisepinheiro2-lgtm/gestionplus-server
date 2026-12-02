@@ -164,10 +164,12 @@ class ActivationIdentityChallengePostgresqlIntegrationTest
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
 		Boolean firstConsumption = transaction
-				.execute(status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), NOW.plusSeconds(1)));
+				.execute(status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(),
+						NOW.plusSeconds(1)));
 
 		Boolean secondConsumption = transaction
-				.execute(status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), NOW.plusSeconds(2)));
+				.execute(status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(),
+						NOW.plusSeconds(2)));
 
 		assertEquals(Boolean.TRUE, firstConsumption);
 		assertEquals(Boolean.FALSE, secondConsumption);
@@ -274,7 +276,8 @@ class ActivationIdentityChallengePostgresqlIntegrationTest
 
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 		Boolean consumed = transaction.execute(
-				status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, second.challengeID(), NOW.plusSeconds(2)));
+				status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, second.challengeID(),
+						NOW.plusSeconds(2)));
 		assertEquals(Boolean.TRUE, consumed);
 
 		challengeStore.replaceCurrent(third, NOW.plusSeconds(3));
@@ -324,7 +327,8 @@ class ActivationIdentityChallengePostgresqlIntegrationTest
 		Instant revokedAt = NOW.plusSeconds(1);
 
 		assertTrue(challengeStore.revokeCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), revokedAt));
-		assertFalse(challengeStore.revokeCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), revokedAt.plusSeconds(1)));
+		assertFalse(
+				challengeStore.revokeCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), revokedAt.plusSeconds(1)));
 		assertTrue(challengeStore.findCurrentByInvitationAndUser(invitationID, actor.getUserID()).isEmpty());
 		assertEquals(1, challengeStore.countByInvitationAndUser(invitationID, actor.getUserID()));
 
@@ -356,7 +360,8 @@ class ActivationIdentityChallengePostgresqlIntegrationTest
 
 		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 		Boolean consumed = transaction.execute(
-				status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), NOW.plusSeconds(1)));
+				status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(),
+						NOW.plusSeconds(1)));
 		assertEquals(Boolean.TRUE, consumed);
 
 		assertFalse(challengeStore.revokeCurrent(ACCOUNT_ACTIVATION, challenge.challengeID(), NOW.plusSeconds(2)));

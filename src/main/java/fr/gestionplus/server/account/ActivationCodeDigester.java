@@ -44,6 +44,7 @@ public class ActivationCodeDigester {
 		case ACCOUNT_ACTIVATION -> "gestionplus-activation-challenge-v1:";
 		case MFA_ENROLLMENT -> "gestionplus-mfa-enrollment-challenge-v1:";
 		};
+
 		if (key == null) {
 			throw new IllegalStateException("La clé d'envoi du code est obligatoire.");
 		}

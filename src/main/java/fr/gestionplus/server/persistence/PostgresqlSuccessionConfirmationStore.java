@@ -32,30 +32,35 @@ public class PostgresqlSuccessionConfirmationStore implements SuccessionConfirma
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void replaceCurrent(SuccessionConfirmation confirmation) {
 		var offer = offers.findByIdForUpdate(confirmation.offerID());
+
 		if (offer.isEmpty() || !offer.get().isOpenAt(confirmation.confirmedAt())
 				|| !offer.get().isCurrentRevision(confirmation.revision())) {
 			throw denied();
 		}
 
 		OffsetDateTime confirmedAt = confirmation.confirmedAt().atOffset(ZoneOffset.UTC);
-		int changed = jdbc.update("""
-				INSERT INTO succession_confirmations
-				    (offer_id, user_id, revision, session_version, session_id_hash, preview_digest, confirmed_at, expires_at)
-				SELECT consent.offer_id, consent.user_id, consent.revision, ?, ?, revision.preview_digest, ?, ?
-				FROM succession_consents consent JOIN succession_revisions revision USING (offer_id, revision)
-				WHERE consent.offer_id = ? AND consent.revision = ? AND consent.user_id = ?
-				  AND revision.preview_digest = ? AND consent.accepted_at <= ?
-				ON CONFLICT (offer_id, user_id) DO UPDATE
-				SET revision = EXCLUDED.revision, session_version = EXCLUDED.session_version,
-				    session_id_hash = EXCLUDED.session_id_hash, preview_digest = EXCLUDED.preview_digest,
-				    confirmed_at = EXCLUDED.confirmed_at, expires_at = EXCLUDED.expires_at
-				WHERE succession_confirmations.confirmed_at <= EXCLUDED.confirmed_at
-				""", confirmation.sessionVersion(), confirmation.sessionIDHash(), confirmedAt,
+		int changed = jdbc.update(
+				"""
+						INSERT INTO succession_confirmations
+						    (offer_id, user_id, revision, session_version, session_id_hash, preview_digest, confirmed_at, expires_at)
+						SELECT consent.offer_id, consent.user_id, consent.revision, ?, ?, revision.preview_digest, ?, ?
+						FROM succession_consents consent JOIN succession_revisions revision USING (offer_id, revision)
+						WHERE consent.offer_id = ? AND consent.revision = ? AND consent.user_id = ?
+						  AND revision.preview_digest = ? AND consent.accepted_at <= ?
+						ON CONFLICT (offer_id, user_id) DO UPDATE
+						SET revision = EXCLUDED.revision, session_version = EXCLUDED.session_version,
+						    session_id_hash = EXCLUDED.session_id_hash, preview_digest = EXCLUDED.preview_digest,
+						    confirmed_at = EXCLUDED.confirmed_at, expires_at = EXCLUDED.expires_at
+						WHERE succession_confirmations.confirmed_at <= EXCLUDED.confirmed_at
+						""",
+				confirmation.sessionVersion(), confirmation.sessionIDHash(), confirmedAt,
 				confirmation.expiresAt().atOffset(ZoneOffset.UTC), confirmation.offerID(), confirmation.revision(),
 				confirmation.userID(), confirmation.previewDigest(), confirmedAt);
+
 		if (changed != 1) {
 			throw denied();
 		}
+
 	}
 
 	@Override

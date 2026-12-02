@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +48,8 @@ class ActivationChallengeRecoveryPostgresqlIntegrationTest extends AbstractAccou
 		assertFalse(consumed);
 		assertTrue(challengeStore.confirmSend(ACCOUNT_ACTIVATION, challenge.challengeID(), NOW.plusSeconds(1)));
 		assertFalse(challengeStore.confirmSend(ACCOUNT_ACTIVATION, challenge.challengeID(), NOW.plusSeconds(2)));
-		assertTrue(challengeStore.findCurrentByInvitationAndUser(challenge.binding().invitationID(), challenge.binding().userID())
+		assertTrue(challengeStore
+				.findCurrentByInvitationAndUser(challenge.binding().invitationID(), challenge.binding().userID())
 				.orElseThrow().isUsable(NOW.plusSeconds(1)));
 	}
 
@@ -60,9 +61,13 @@ class ActivationChallengeRecoveryPostgresqlIntegrationTest extends AbstractAccou
 		assertEquals(0, challengeStore.revokeUnconfirmedSends(NOW.plusSeconds(119)));
 		assertEquals(1, challengeStore.revokeUnconfirmedSends(NOW.plusSeconds(120)));
 		assertEquals(0, challengeStore.revokeUnconfirmedSends(NOW.plusSeconds(121)));
-		assertTrue(challengeStore.findCurrentByInvitationAndUser(pending.binding().invitationID(), pending.binding().userID()).isEmpty());
-		assertEquals(1, challengeStore.countByInvitationAndUser(pending.binding().invitationID(), pending.binding().userID()));
-		assertTrue(challengeStore.findCurrentByInvitationAndUser(confirmed.binding().invitationID(), confirmed.binding().userID())
+		assertTrue(challengeStore
+				.findCurrentByInvitationAndUser(pending.binding().invitationID(), pending.binding().userID())
+				.isEmpty());
+		assertEquals(1,
+				challengeStore.countByInvitationAndUser(pending.binding().invitationID(), pending.binding().userID()));
+		assertTrue(challengeStore
+				.findCurrentByInvitationAndUser(confirmed.binding().invitationID(), confirmed.binding().userID())
 				.isPresent());
 		assertFalse(challengeStore.confirmSend(ACCOUNT_ACTIVATION, pending.challengeID(), NOW.plusSeconds(121)));
 	}

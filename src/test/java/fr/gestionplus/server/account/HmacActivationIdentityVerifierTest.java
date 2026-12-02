@@ -118,7 +118,8 @@ class HmacActivationIdentityVerifierTest {
 
 	private void givenChallenge(Instant expiresAt, int failedAttempts, Instant consumedAt, Instant revokedAt) {
 		SmsIdentityChallenge challenge = SmsIdentityChallenge.forActivation(CHALLENGE_ID, USER_ID, PHONE_NUMBER,
-				INVITATION_ID, codeDigester.digest(ACCOUNT_ACTIVATION, CHALLENGE_ID, CODE), failedAttempts, NOW.minusSeconds(60), expiresAt,
+				INVITATION_ID, codeDigester.digest(ACCOUNT_ACTIVATION, CHALLENGE_ID, CODE), failedAttempts,
+				NOW.minusSeconds(60), expiresAt,
 				consumedAt, revokedAt, NOW.minusSeconds(60), NOW.plusSeconds(60));
 		when(challengeStore.findCurrentByInvitationAndUser(INVITATION_ID, USER_ID)).thenReturn(Optional.of(challenge));
 	}
@@ -126,7 +127,8 @@ class HmacActivationIdentityVerifierTest {
 	@Test
 	void refusesACorrectCodeUntilTheSendIsConfirmed() {
 		SmsIdentityChallenge challenge = SmsIdentityChallenge.forActivation(CHALLENGE_ID, USER_ID, PHONE_NUMBER,
-				INVITATION_ID, codeDigester.digest(ACCOUNT_ACTIVATION, CHALLENGE_ID, CODE), 0, NOW, NOW.plusSeconds(300), null,
+				INVITATION_ID, codeDigester.digest(ACCOUNT_ACTIVATION, CHALLENGE_ID, CODE), 0, NOW,
+				NOW.plusSeconds(300), null,
 				null, null, NOW.plusSeconds(120));
 		when(challengeStore.findCurrentByInvitationAndUser(INVITATION_ID, USER_ID)).thenReturn(Optional.of(challenge));
 		assertTrue(verifier.verify(INVITATION_ID, USER_ID, PHONE_NUMBER, CODE).isEmpty());

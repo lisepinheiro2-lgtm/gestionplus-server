@@ -80,7 +80,8 @@ class SuccessionSecurityTest {
 	}
 
 	private Instant authorize() {
-		var scope = new SuccessionScope.Locked(offer.tenantID(), List.of(), outgoingAccount, successorAccount, null, null,
+		var scope = new SuccessionScope.Locked(offer.tenantID(), List.of(), outgoingAccount, successorAccount, null,
+				null,
 				SuccessionScope.Eligibility.ELIGIBLE);
 		return security.authorizeFinalization(offer, revision, scope);
 	}

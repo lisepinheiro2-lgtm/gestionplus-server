@@ -37,10 +37,13 @@ public interface AccountMfaStore {
 	record EnrollmentState(UUID enrollmentID, UUID userID, byte[] encryptedSecret, long sessionVersion,
 			Instant expiresAt, EnrollmentPurpose purpose, String sessionIDHash) {
 		public EnrollmentState {
+
 			if (purpose == null || (purpose == EnrollmentPurpose.VOLUNTARY
-					? !SessionIDHasher.isValidHash(sessionIDHash) : sessionIDHash != null)) {
+					? !SessionIDHasher.isValidHash(sessionIDHash)
+					: sessionIDHash != null)) {
 				throw new IllegalArgumentException("Le contexte d'enrôlement MFA est invalide.");
 			}
+
 		}
 	}
 

@@ -18,9 +18,11 @@ public final class HmacActivationIdentityVerifier implements ActivationIdentityV
 
 	@Override
 	public Optional<UUID> verify(UUID invitationID, UUID userID, String phoneNumber, String proof) {
+
 		if (invitationID == null || userID == null || phoneNumber == null) {
 			return Optional.empty();
 		}
+
 		return challenges.verify(Binding.forActivation(invitationID, userID, phoneNumber), proof);
 	}
 }

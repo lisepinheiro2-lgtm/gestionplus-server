@@ -32,7 +32,8 @@ public class SuperAdminSuccessionService {
 
 	public SuperAdminSuccessionService(AuthenticatedUserProvider authenticated, SuccessionScope scope,
 			SuccessionSecurity security, SuccessionTransaction transaction, SuccessionOfferStore offers,
-			SuccessionRevisionStore revisions, SuccessionConsentStore consents, SuccessionConfirmationStore confirmations,
+			SuccessionRevisionStore revisions, SuccessionConsentStore consents,
+			SuccessionConfirmationStore confirmations,
 			AccountMfaService mfa, SuccessionTransfer transfer, Clock clock) {
 		this.authenticated = authenticated;
 		this.scope = scope;
@@ -60,6 +61,7 @@ public class SuperAdminSuccessionService {
 	public String issueSuccessionCreationProof(SuccessionPreview confirmed, String rawPassword, String totpCode) {
 		SuccessionSecurity.Submission submission = security.beginSubmission();
 		UserAccount principal = authenticated.getCurrentAccount();
+
 		if (confirmed == null || !principal.getUserID().equals(confirmed.outgoing().userID())) {
 			throw new AccessDeniedException("Le récapitulatif ne correspond pas au SUPER_ADMIN sortant.");
 		}
@@ -68,9 +70,11 @@ public class SuperAdminSuccessionService {
 			SuccessionScope.Locked locked = scope.lock(confirmed.tenantID(), principal.getUserID(),
 					confirmed.successor().userID());
 			SuccessionPreview current = scope.preview(locked, Set.copyOf(confirmed.adminRolesToTransfer()));
+
 			if (!current.equals(confirmed)) {
 				throw new AccessDeniedException("Le récapitulatif de création a changé.");
 			}
+
 			return security.issueCreationProof(submission, locked, current, rawPassword, totpCode);
 		});
 	}

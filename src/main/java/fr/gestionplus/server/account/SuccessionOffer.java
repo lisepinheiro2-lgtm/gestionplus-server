@@ -30,6 +30,7 @@ public record SuccessionOffer(UUID offerID, UUID outgoingUserID, UUID successorU
 				|| (currentRevision != null && !status.isOpen() && closureReason == null)) {
 			throw new IllegalArgumentException("La proposition de succession est invalide.");
 		}
+
 	}
 
 	public boolean hasParticipant(UUID userID) {

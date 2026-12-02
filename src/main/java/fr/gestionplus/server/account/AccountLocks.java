@@ -24,6 +24,7 @@ public final class AccountLocks {
 	}
 
 	public static void requireCurrentSession(UserAccount current, UserAccount principal) {
+
 		if (!isCurrentAccount(current, principal.getUserID(), principal.getSessionVersion())) {
 			throw new AuditedAccessDeniedException("Une nouvelle connexion est requise.", AuditReason.STALE_SESSION);
 		}

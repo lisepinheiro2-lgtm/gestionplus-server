@@ -64,6 +64,7 @@ public class SmsIdentityChallengeService {
 
 	public void createMfaChallenge(Duration codeValidity, int maxChallenges,
 			Duration window, Duration cooldown, Consumer<UserAccount> authorize) {
+
 		if (maxChallenges <= 0 || window.isZero() || window.isNegative()
 				|| cooldown.isZero() || cooldown.isNegative()) {
 			throw new IllegalArgumentException("La limite de création des défis SMS est invalide.");
@@ -86,23 +87,28 @@ public class SmsIdentityChallengeService {
 		Duration history = window.compareTo(cooldownHistory) >= 0 ? window : cooldownHistory;
 		List<Issuance> recent = challengeStore.findRecentMfaIssuances(userID, now.minus(history), maxChallenges);
 		Instant next = recent.size() == maxChallenges ? recent.getLast().createdAt().plus(window) : now;
+
 		for (Issuance issuance : recent) {
 			Instant cooldownEnd = issuance.sentAt().plus(cooldown);
+
 			if (cooldownEnd.isAfter(next)) {
 				next = cooldownEnd;
 			}
+
 			if (issuance.pendingUntil() != null && issuance.pendingUntil().isAfter(next)) {
 				next = issuance.pendingUntil();
 			}
+
 		}
+
 		if (next.isAfter(now)) {
 			throw new RequestRateLimitExceededException(Duration.between(now, next));
 		}
+
 	}
 
 	public Optional<VerifiedMfaChallenge> verifyMfaChallenge(String proof) {
 		requireOutsideTransaction();
-
 
 		UserAccount principal = authenticated.getCurrentAccount();
 		String sessionIDHash = requireSessionIDHash();
@@ -120,8 +126,10 @@ public class SmsIdentityChallengeService {
 		UserAccount current = lockCurrentAccount(authenticated.getCurrentAccount());
 		Binding binding = Binding.forMfaEnrollment(current.getUserID(), current.getPhoneNumber(),
 				requireSessionIDHash(), current.getSessionVersion());
+
 		if (!verified.binding.equals(binding)
-				|| findCurrent(binding).filter(challenge -> challenge.challengeID().equals(verified.challengeID)).isEmpty()
+				|| findCurrent(binding).filter(challenge -> challenge.challengeID().equals(verified.challengeID))
+						.isEmpty()
 				|| !challengeStore.consumeIfCurrent(binding.purpose(), verified.challengeID, clock.instant())) {
 			return Optional.empty();
 		}
@@ -174,6 +182,7 @@ public class SmsIdentityChallengeService {
 		SmsIdentityChallenge created = Objects.requireNonNull(transaction.execute(status -> {
 			Reservation reservation = authorize.get();
 			Binding binding = reservation.binding();
+
 			if (binding.purpose() != purpose) {
 				throw new IllegalArgumentException("La finalité du défi SMS est incohérente.");
 			}
@@ -193,9 +202,11 @@ public class SmsIdentityChallengeService {
 		UUID challengeID = challenge.challengeID();
 
 		try {
+
 			if (purpose == Purpose.MFA_ENROLLMENT) {
 				requireCurrentMfaDestination(challenge);
 			}
+
 			messageSender.send(purpose, challenge.binding().phoneNumber(), code);
 
 			if (!challengeStore.confirmSend(purpose, challengeID, clock.instant())) {
@@ -221,16 +232,20 @@ public class SmsIdentityChallengeService {
 
 	private void requireCurrentMfaDestination(SmsIdentityChallenge challenge) {
 		Binding binding = challenge.binding();
+
 		if (!binding.sessionIDHash().equals(requireSessionIDHash())) {
 			throw staleAccount();
 		}
+
 		accountStore.findById(binding.userID())
 				.filter(account -> AccountLocks.isCurrentAccount(account, binding.userID(), binding.sessionVersion()))
 				.filter(account -> account.isPhoneVerified() && account.getPhoneNumber().equals(binding.phoneNumber()))
 				.orElseThrow(SmsIdentityChallengeService::staleAccount);
+
 		if (!clock.instant().isBefore(challenge.sendRecoveryAt())) {
 			throw new ActivationMessageDeliveryException(binding.purpose());
 		}
+
 	}
 
 	private Optional<SmsIdentityChallenge> findCurrent(Binding binding) {

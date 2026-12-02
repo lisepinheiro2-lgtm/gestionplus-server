@@ -161,10 +161,12 @@ public class UserAccount {
 
 	public void setPhoneNumber(String phoneNumber) {
 		String newPhoneNumber = requirePhoneNumber(phoneNumber, "Le numéro de téléphone");
+
 		if (!this.phoneNumber.equals(newPhoneNumber)) {
 			this.phoneNumber = newPhoneNumber;
 			this.phoneVerifiedAt = null;
 		}
+
 	}
 
 	public Instant getPhoneVerifiedAt() {

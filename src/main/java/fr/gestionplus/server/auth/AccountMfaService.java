@@ -27,8 +27,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import fr.gestionplus.server.account.AccountNotificationStore;
 import fr.gestionplus.server.account.AccountLocks;
+import fr.gestionplus.server.account.AccountNotificationStore;
 import fr.gestionplus.server.account.AccountStore;
 import fr.gestionplus.server.account.CurrentSessionProvider;
 import fr.gestionplus.server.account.SmsIdentityChallengeService;
@@ -114,9 +114,12 @@ public class AccountMfaService {
 		smsChallengeService.createMfaChallenge(VOLUNTARY_SMS_VALIDITY, MAX_VOLUNTARY_SMS,
 				VOLUNTARY_SMS_WINDOW, VOLUNTARY_SMS_COOLDOWN, current -> {
 					requireVoluntaryEnrollment(current);
+
 					if (!passwordVerifier.matches(current.getUserID(), rawPassword)) {
-						throw new AuditedAccessDeniedException("Vérification MFA impossible.", AuditReason.INVALID_CREDENTIALS);
+						throw new AuditedAccessDeniedException("Vérification MFA impossible.",
+								AuditReason.INVALID_CREDENTIALS);
 					}
+
 				});
 		record(AuditAction.MFA_VOLUNTARY_SMS_REQUEST, principal);
 	}
@@ -148,9 +151,12 @@ public class AccountMfaService {
 			AccountLocks.requireCurrentSession(current, principal);
 			requireVoluntaryEnrollment(current);
 			String sessionIDHash = sessions.getActiveSessionIDHash();
+
 			if (!SessionIDHasher.isValidHash(sessionIDHash)) {
-				throw new AuditedAccessDeniedException("Une session HTTP active est requise.", AuditReason.STALE_SESSION);
+				throw new AuditedAccessDeniedException("Une session HTTP active est requise.",
+						AuditReason.STALE_SESSION);
 			}
+
 			return completeEnrollment(current, enrollmentID, code, EnrollmentPurpose.VOLUNTARY, sessionIDHash);
 		});
 	}
@@ -158,35 +164,47 @@ public class AccountMfaService {
 	private void requireSubmissionAllowed(String scope, UUID userID) {
 		RequestRateLimiter.Decision decision = rateLimiter.acquireForAccount(scope, userID,
 				MAX_VOLUNTARY_SUBMISSIONS, VOLUNTARY_SUBMISSION_WINDOW);
+
 		if (!decision.allowed()) {
 			throw new RequestRateLimitExceededException(decision.retryAfter());
 		}
+
 	}
 
 	private void requireVoluntaryEnrollment(UserAccount current) {
+
 		if (!current.isPhoneVerified() || accountMfaStore.hasState(current.getUserID())) {
 			throw denied();
 		}
+
 		if (!cipher.available()) {
 			throw new DistributedSecurityUnavailableException();
 		}
+
 	}
 
 	public boolean requiresVerification(UUID userID) {
 		return accountMfaStore.hasState(userID) || authorisationService.requiresMfa(userID);
 	}
 
-	/** Reads the persisted factor and checks local key availability without consuming a TOTP. */
+	/**
+	 * Reads the persisted factor and checks local key availability without
+	 * consuming a TOTP.
+	 */
 	public MfaStatus getMfaStatus(UUID userID) {
 		Objects.requireNonNull(userID);
+
 		try {
 			Factor factor = accountMfaStore.findFactor(userID).orElse(null);
+
 			if (factor != null && factor.encryptedSecret() == null) {
 				return MfaStatus.RECOVERY_REQUIRED;
 			}
+
 			if (!cipher.available()) {
 				return MfaStatus.UNAVAILABLE;
 			}
+
 			if (factor == null) {
 				return MfaStatus.NOT_CONFIGURED;
 			}
@@ -197,6 +215,7 @@ public class AccountMfaService {
 		} catch (DataAccessException | IllegalStateException failure) {
 			return MfaStatus.UNAVAILABLE;
 		}
+
 	}
 
 	@Transactional
@@ -275,7 +294,8 @@ public class AccountMfaService {
 
 			try {
 				accountMfaStore.saveEnrollment(new EnrollmentState(pending.enrollmentID(), current.getUserID(),
-						pending.encryptedSecret(), current.getSessionVersion(), expiresAt, EnrollmentPurpose.INITIAL, null));
+						pending.encryptedSecret(), current.getSessionVersion(), expiresAt, EnrollmentPurpose.INITIAL,
+						null));
 				enrollment = new Enrollment(pending.enrollmentID(), TotpCodes.setupKey(secret), expiresAt);
 			} finally {
 				Arrays.fill(secret, (byte) 0);
@@ -297,7 +317,8 @@ public class AccountMfaService {
 	@Transactional
 	public RecoveryCodes completeEnrollment(UUID userID, UUID enrollmentID, String code) {
 		UserAccount current = activeAccount(userID);
-		EnrollmentPurpose purpose = accountMfaStore.hasState(userID) ? EnrollmentPurpose.RECOVERY : EnrollmentPurpose.INITIAL;
+		EnrollmentPurpose purpose = accountMfaStore.hasState(userID) ? EnrollmentPurpose.RECOVERY
+				: EnrollmentPurpose.INITIAL;
 		return completeEnrollment(current, enrollmentID, code, purpose, null);
 	}
 

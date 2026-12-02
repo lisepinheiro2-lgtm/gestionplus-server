@@ -66,7 +66,8 @@ class ActivationIdentityChallengeServiceTest {
 		when(clock.instant()).thenReturn(NOW);
 		when(clocks.getIfAvailable(any())).thenReturn(clock);
 		SmsIdentityChallengeService smsChallenges = new SmsIdentityChallengeService(challenges, accounts,
-				mock(AuthenticatedUserProvider.class), mock(CurrentSessionProvider.class), generator, digester, sender, clocks, transactions);
+				mock(AuthenticatedUserProvider.class), mock(CurrentSessionProvider.class), generator, digester, sender,
+				clocks, transactions);
 		service = new ActivationIdentityChallengeService(challenges, invitations, accounts, smsChallenges, clocks);
 		Invitation invitation = new Invitation(INVITATION_ID, USER_ID, STRUCTURE_ID, "invitation-digest",
 				NOW.plusSeconds(3600), null);

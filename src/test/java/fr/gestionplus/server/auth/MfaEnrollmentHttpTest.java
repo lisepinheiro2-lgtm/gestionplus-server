@@ -267,7 +267,8 @@ class MfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 					() -> accountMfaService.completeEnrollment(userID, enrollmentID, code));
 
 			assertTrue(accountMfaStore.findFactor(userID).isEmpty());
-			assertEquals(enrollmentID, accountMfaStore.findEnrollment(userID, AccountMfaStore.EnrollmentPurpose.INITIAL).orElseThrow().enrollmentID());
+			assertEquals(enrollmentID, accountMfaStore.findEnrollment(userID, AccountMfaStore.EnrollmentPurpose.INITIAL)
+					.orElseThrow().enrollmentID());
 			assertEquals(version, accountStore.findById(userID).orElseThrow().getSessionVersion());
 			assertFalse(session.isInvalid());
 			assertEquals(0, jdbc.queryForObject(
@@ -416,7 +417,8 @@ class MfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 	private String enrollmentCode(JsonNode enrollment) {
 		UUID enrollmentID = UUID.fromString(enrollment.get("enrollmentID").asString());
 		byte[] secret = cipher.decrypt(userID, enrollmentID,
-				accountMfaStore.findEnrollment(userID, AccountMfaStore.EnrollmentPurpose.INITIAL).orElseThrow().encryptedSecret());
+				accountMfaStore.findEnrollment(userID, AccountMfaStore.EnrollmentPurpose.INITIAL).orElseThrow()
+						.encryptedSecret());
 
 		try {
 			return TotpCodes.atStep(secret, now.get().getEpochSecond() / 30);

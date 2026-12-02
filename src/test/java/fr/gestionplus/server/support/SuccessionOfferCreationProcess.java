@@ -43,7 +43,8 @@ public final class SuccessionOfferCreationProcess {
 				settings.getProperty("password"));
 		var manager = new DataSourceTransactionManager(source);
 		ProxyFactory proxy = new ProxyFactory(
-				new PostgresqlSuccessionOfferStore(new JdbcTemplate(source), Clock.fixed(now, ZoneOffset.UTC), new PostgresqlSuccessionRevisionStore(new JdbcTemplate(source))));
+				new PostgresqlSuccessionOfferStore(new JdbcTemplate(source), Clock.fixed(now, ZoneOffset.UTC),
+						new PostgresqlSuccessionRevisionStore(new JdbcTemplate(source))));
 		proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
 		SuccessionOfferStore store = (SuccessionOfferStore) proxy.getProxy();
 		SuccessionOffer offer = new SuccessionOffer(UUID.randomUUID(),
@@ -67,7 +68,8 @@ public final class SuccessionOfferCreationProcess {
 		String result;
 
 		try {
-			new TransactionTemplate(manager).executeWithoutResult(status -> store.create(offer, SuccessionFixtures.revision(offer, 1, List.of(), now)));
+			new TransactionTemplate(manager).executeWithoutResult(
+					status -> store.create(offer, SuccessionFixtures.revision(offer, 1, List.of(), now)));
 			result = "CREATED";
 		} catch (AccessDeniedException denied) {
 			result = "REFUSED";

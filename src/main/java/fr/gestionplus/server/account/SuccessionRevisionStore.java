@@ -6,7 +6,10 @@ import java.util.UUID;
 
 public interface SuccessionRevisionStore {
 
-	/** Writes a snapshot in the offer transaction. Open the initial offer or advance it through SuccessionOfferStore. */
+	/**
+	 * Writes a snapshot in the offer transaction. Open the initial offer or advance
+	 * it through SuccessionOfferStore.
+	 */
 	void create(SuccessionRevision revision);
 
 	Optional<SuccessionRevision> find(UUID offerID, long revision);

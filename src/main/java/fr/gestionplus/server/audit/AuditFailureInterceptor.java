@@ -71,8 +71,8 @@ final class AuditFailureInterceptor implements MethodInterceptor {
 
 		AuditResult result = failure instanceof AccessDeniedException
 				|| (failure instanceof AuthenticationException && !(failure instanceof AuthenticationServiceException))
-				? AuditResult.DENIED
-				: AuditResult.FAILURE;
+						? AuditResult.DENIED
+						: AuditResult.FAILURE;
 
 		auditServices.getObject().record(operation.value(), result, targets, AuditMetadata.because(reason(failure)));
 	}

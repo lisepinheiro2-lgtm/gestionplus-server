@@ -29,7 +29,8 @@ public class SuccessionTransfer {
 	private final AuditService audit;
 
 	public SuccessionTransfer(SuccessionScope scope, SuccessionSecurity security, SuccessionOfferStore offers,
-			TenantOrganizationStore tenants, StructureAdminTransferService adminTransfer, AccountAccessLifecycle lifecycle,
+			TenantOrganizationStore tenants, StructureAdminTransferService adminTransfer,
+			AccountAccessLifecycle lifecycle,
 			AuditService audit) {
 		this.scope = scope;
 		this.security = security;
@@ -40,33 +41,42 @@ public class SuccessionTransfer {
 		this.audit = audit;
 	}
 
-	/** Call after acquiring the scope and validating the requested revision in the same transaction. */
+	/**
+	 * Call after acquiring the scope and validating the requested revision in the
+	 * same transaction.
+	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Instant transferConfirmed(SuccessionScope.Locked locked, UUID offerID, SuccessionRevision revision) {
 		SuccessionOffer current = offers.findByIdForUpdate(offerID).orElseThrow(SuccessionTransfer::denied);
 		SuccessionPreview preview = scope.preview(locked, Set.copyOf(current.adminRolesToTransfer()));
+
 		if (!preview.equals(revision.preview())) {
 			throw denied();
 		}
+
 		Instant authorizedAt = security.authorizeFinalization(current, revision, locked);
 		UUID oldAdminID = locked.outgoing().getUserID();
 		UUID newAdminID = locked.successor().getUserID();
+
 		if (!tenants.replaceSuperAdmin(preview.tenantID(), oldAdminID, newAdminID)) {
 			throw denied();
 		}
 
 		for (UUID structureID : preview.adminRolesToTransfer()) {
 			adminTransfer.moveAdminRole(newAdminID, structureID, oldAdminID,
-					preview.outgoing().after().rolesIn(structureID), newAdminID, preview.successor().before().rolesIn(structureID));
+					preview.outgoing().after().rolesIn(structureID), newAdminID,
+					preview.successor().before().rolesIn(structureID));
 		}
 
 		AuditTarget org = new AuditTarget(AuditTargetType.TENANT_ORGANIZATION, preview.tenantID());
+
 		if (preview.outgoingWillBeDisabled()) {
 			lifecycle.disable(locked.outgoing(),
 					preview.adminRolesToTransfer().isEmpty() ? null : preview.adminRolesToTransfer().getFirst());
 		} else {
 			lifecycle.invalidateSessions(locked.outgoing(), org);
 		}
+
 		lifecycle.invalidateSessions(locked.successor(), org);
 
 		if (!offers.complete(offerID, revision.revision(), authorizedAt)) {
@@ -74,9 +84,11 @@ public class SuccessionTransfer {
 		}
 
 		Set<AuditTarget> targets = new HashSet<>(preview.auditTargets());
+
 		for (UUID structureID : preview.adminRolesToTransfer()) {
 			targets.add(new AuditTarget(AuditTargetType.ORGANIZATIONAL_STRUCTURE, structureID));
 		}
+
 		audit.record(AuditAction.SUPER_ADMIN_SUCCESSION, AuditResult.SUCCESS, targets);
 		return authorizedAt;
 	}

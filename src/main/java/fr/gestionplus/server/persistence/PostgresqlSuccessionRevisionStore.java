@@ -51,9 +51,11 @@ public class PostgresqlSuccessionRevisionStore implements SuccessionRevisionStor
 	}
 
 	private SuccessionRevision read(ResultSet row, int rowNumber) throws SQLException {
+
 		if (row.getInt("preview_format") != 1) {
 			throw new SQLException("Format de récapitulatif de succession inconnu.");
 		}
+
 		return new SuccessionRevision(row.getObject("offer_id", UUID.class), row.getLong("revision"),
 				json.readValue(row.getString("preview"), SuccessionPreview.class), row.getString("preview_digest"),
 				row.getObject("created_at", OffsetDateTime.class).toInstant());

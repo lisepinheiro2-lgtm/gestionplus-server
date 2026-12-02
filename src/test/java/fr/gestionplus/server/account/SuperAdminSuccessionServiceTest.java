@@ -49,7 +49,8 @@ class SuperAdminSuccessionServiceTest {
 		assertThrows(AccessDeniedException.class, () -> service.getSuccessionStatus(offerID));
 		assertThrows(AccessDeniedException.class, () -> service.updateAdminChoices(offerID, 1, Set.of()));
 
-		verifyNoInteractions(authenticated, scope, security, transaction, offers, revisions, consents, confirmations, mfa, transfer, clock);
+		verifyNoInteractions(authenticated, scope, security, transaction, offers, revisions, consents, confirmations,
+				mfa, transfer, clock);
 	}
 
 	@Test

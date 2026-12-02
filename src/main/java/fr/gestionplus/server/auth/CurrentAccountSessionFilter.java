@@ -59,7 +59,8 @@ final class CurrentAccountSessionFilter extends OncePerRequestFilter {
 
 		if (authentication != null && authentication.getPrincipal() instanceof EnrollmentPrincipal principal) {
 			boolean current = accountStore.findById(principal.userID())
-					.filter(account -> AccountLocks.isCurrentAccount(account, principal.userID(), principal.sessionVersion()))
+					.filter(account -> AccountLocks.isCurrentAccount(account, principal.userID(),
+							principal.sessionVersion()))
 					.isPresent();
 			Instant now = lifetime.now();
 
@@ -101,7 +102,8 @@ final class CurrentAccountSessionFilter extends OncePerRequestFilter {
 			requestStarted = lifetime.now();
 			boolean current = accountStore.findById(principal.getUserID())
 					.filter(account -> AccountLocks.isCurrentAccount(account, principal.getUserID(),
-							principal.getSessionVersion())).isPresent();
+							principal.getSessionVersion()))
+					.isPresent();
 
 			if (!current) {
 				lifetime.end(session);

@@ -533,11 +533,13 @@ class StructureAdminTransferPostgresqlIntegrationTest extends AuditStorageIntegr
 			assertThrows(AccessDeniedException.class,
 					() -> succession.issueSuccessionCreationProof(preview, "wrong", "000042"));
 		}
+
 		for (int attempt = 0; attempt < 2; attempt++) {
 			var submission = successionSecurity.beginSubmission();
 			assertThrows(AccessDeniedException.class, () -> new TransactionTemplate(transactionManager)
 					.executeWithoutResult(status -> {
-						var locked = successionScope.lock(offer.tenantID(), offer.outgoingUserID(), offer.successorUserID());
+						var locked = successionScope.lock(offer.tenantID(), offer.outgoingUserID(),
+								offer.successorUserID());
 						var current = offerStore.findByIdForUpdate(offer.offerID()).orElseThrow();
 						successionSecurity.verifyConfirmation(submission, current, revision(offer), locked.outgoing(),
 								"wrong", "000042");
@@ -880,21 +882,26 @@ class StructureAdminTransferPostgresqlIntegrationTest extends AuditStorageIntegr
 				() -> transaction.executeWithoutResult(status -> confirmationStore.replaceCurrent(wrongUser)));
 		assertThrows(AccessDeniedException.class,
 				() -> transaction.executeWithoutResult(status -> confirmationStore.replaceCurrent(wrongDigest)));
-		assertEquals(current, confirmationStore.findByOfferIDAndUserID(offer.offerID(), 1, newAdminUserID).orElseThrow());
+		assertEquals(current,
+				confirmationStore.findByOfferIDAndUserID(offer.offerID(), 1, newAdminUserID).orElseThrow());
 		assertEquals(2, confirmationCount(offer));
 	}
 
 	private SuccessionOffer createOffer(SuccessionPreview preview, String proof) {
 		return new TransactionTemplate(transactionManager).execute(status -> {
-			var locked = successionScope.lock(preview.tenantID(), preview.outgoing().userID(), preview.successor().userID());
+			var locked = successionScope.lock(preview.tenantID(), preview.outgoing().userID(),
+					preview.successor().userID());
+
 			if (proof != null) {
 				successionSecurity.requireCreationProof(locked.outgoing(), preview, proof);
 			}
+
 			Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 			SuccessionOffer offer = new SuccessionOffer(UUID.randomUUID(), actorID, newAdminUserID, tenantID,
 					preview.adminRolesToTransfer(), 1L, SuccessionOffer.OfferStatus.PENDING, now,
 					now.plus(Duration.ofHours(24)), null, null);
-			offerStore.create(offer, new SuccessionRevision(offer.offerID(), 1, preview, preview.confirmationDigest(), now));
+			offerStore.create(offer,
+					new SuccessionRevision(offer.offerID(), 1, preview, preview.confirmationDigest(), now));
 			return offer;
 		});
 	}
@@ -916,7 +923,8 @@ class StructureAdminTransferPostgresqlIntegrationTest extends AuditStorageIntegr
 	private boolean cancel(SuccessionOffer offer) {
 		return new TransactionTemplate(transactionManager).execute(status -> {
 			successionScope.lock(offer.tenantID(), offer.outgoingUserID(), offer.successorUserID());
-			return offerStore.close(offer.offerID(), 1, SuccessionOffer.ClosureReason.CANCELLED_BY_OUTGOING, clock.instant());
+			return offerStore.close(offer.offerID(), 1, SuccessionOffer.ClosureReason.CANCELLED_BY_OUTGOING,
+					clock.instant());
 		});
 	}
 
@@ -934,9 +942,12 @@ class StructureAdminTransferPostgresqlIntegrationTest extends AuditStorageIntegr
 		authenticate(newAdminUserID);
 		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 			Instant now = clock.instant();
+
 			for (UUID participant : List.of(actorID, newAdminUserID)) {
-				assertTrue(successionConsents.saveIfAbsent(new SuccessionConsent(offer.offerID(), participant, 1, now)));
+				assertTrue(
+						successionConsents.saveIfAbsent(new SuccessionConsent(offer.offerID(), participant, 1, now)));
 			}
+
 			assertTrue(offerStore.markAccepted(offer.offerID(), 1, now));
 		});
 		return offer;

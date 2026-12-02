@@ -11,8 +11,10 @@ public record SuccessionRevision(UUID offerID, long revision, SuccessionPreview 
 		Objects.requireNonNull(offerID);
 		Objects.requireNonNull(preview);
 		Objects.requireNonNull(createdAt);
+
 		if (revision < 1 || !preview.confirmationDigest().equals(previewDigest)) {
 			throw new IllegalArgumentException("La révision de succession est invalide.");
 		}
+
 	}
 }

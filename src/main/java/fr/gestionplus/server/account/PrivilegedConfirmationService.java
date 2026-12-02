@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -74,7 +73,8 @@ public class PrivilegedConfirmationService {
 	@Transactional
 	public String issueProof(Action action, String previewDigest, String rawPassword, String totpCode) {
 
-		if (action == null || action == Action.SUPER_ADMIN_SUCCESSION_CREATE || previewDigest == null || !previewDigest.matches("[0-9a-f]{64}")) {
+		if (action == null || action == Action.SUPER_ADMIN_SUCCESSION_CREATE || previewDigest == null
+				|| !previewDigest.matches("[0-9a-f]{64}")) {
 			throw denied();
 		}
 

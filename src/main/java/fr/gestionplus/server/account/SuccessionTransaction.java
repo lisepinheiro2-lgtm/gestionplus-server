@@ -16,11 +16,16 @@ public class SuccessionTransaction {
 		this.transaction = new TransactionTemplate(manager);
 	}
 
-	/** Return a result for a committed revision or closure. Map any refusal only after this method returns. */
+	/**
+	 * Return a result for a committed revision or closure. Map any refusal only
+	 * after this method returns.
+	 */
 	public <T> T execute(Supplier<T> work) {
+
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("Une opération de succession doit ouvrir sa propre transaction.");
 		}
+
 		return transaction.execute(status -> work.get());
 	}
 }

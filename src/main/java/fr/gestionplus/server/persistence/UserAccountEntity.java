@@ -129,11 +129,13 @@ public class UserAccountEntity {
 	void updatePhoneNumber(String phoneNumber) {
 		UserAccount account = toDomain();
 		account.setPhoneNumber(phoneNumber);
+
 		if (!this.phoneNumber.equals(account.getPhoneNumber())) {
 			this.phoneNumber = account.getPhoneNumber();
 			this.phoneVerifiedAt = account.getPhoneVerifiedAt();
 			advanceSessionVersion();
 		}
+
 	}
 
 	void activate(String userName, Instant phoneVerifiedAt) {

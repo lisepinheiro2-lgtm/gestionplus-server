@@ -198,6 +198,7 @@ public class AccountActivationService {
 				.encodePassword(account.getUserID(), rawPassword);
 
 		Instant verifiedAt = clock.instant();
+
 		if (!isUsable(invitation, verifiedAt)
 				|| !challengeStore.consumeIfCurrent(Purpose.ACCOUNT_ACTIVATION, challengeID, verifiedAt)) {
 			throw AccountInvitationScope.activationDenied();

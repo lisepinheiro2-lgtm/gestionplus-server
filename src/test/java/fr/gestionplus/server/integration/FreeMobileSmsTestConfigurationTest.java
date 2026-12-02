@@ -15,8 +15,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-import fr.gestionplus.server.account.SmsMessageSender;
 import fr.gestionplus.server.account.FakeActivationMessageSender;
+import fr.gestionplus.server.account.SmsMessageSender;
 
 class FreeMobileSmsTestConfigurationTest {
 

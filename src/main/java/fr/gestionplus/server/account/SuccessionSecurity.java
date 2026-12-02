@@ -46,18 +46,25 @@ public class SuccessionSecurity {
 		this.clock = clock;
 	}
 
-	/** Acquire before opening the PostgreSQL transaction, once per password/TOTP submission. */
+	/**
+	 * Acquire before opening the PostgreSQL transaction, once per password/TOTP
+	 * submission.
+	 */
 	public Submission beginSubmission() {
+
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			throw new IllegalStateException("Le quota doit être contrôlé avant les verrous PostgreSQL.");
 		}
+
 		UserAccount principal = authenticated.getCurrentAccount();
 		String sessionHash = activeSessionHash();
 		RequestRateLimiter.Decision decision = limiter.acquireForAccount(RATE_LIMIT_SCOPE, principal.getUserID(),
 				5, Duration.ofMinutes(10));
+
 		if (!decision.allowed()) {
 			throw new RequestRateLimitExceededException(decision.retryAfter());
 		}
+
 		return new Submission(principal.getUserID(), principal.getSessionVersion(), sessionHash);
 	}
 
@@ -65,24 +72,30 @@ public class SuccessionSecurity {
 	public String issueCreationProof(Submission submission, SuccessionScope.Locked scope, SuccessionPreview preview,
 			String password, String totp) {
 		UserAccount current = scope.requireParticipant(authenticated.getCurrentAccount());
+
 		if (!current.getUserID().equals(scope.outgoing().getUserID())
 				|| scope.eligibility() != SuccessionScope.Eligibility.ELIGIBLE
-				|| !preview.tenantID().equals(scope.tenantID()) || !preview.outgoing().userID().equals(current.getUserID())
+				|| !preview.tenantID().equals(scope.tenantID())
+				|| !preview.outgoing().userID().equals(current.getUserID())
 				|| !preview.successor().userID().equals(scope.successor().getUserID())) {
 			throw denied();
 		}
+
 		String sessionHash = consume(submission, current);
 		proofs.verifyCredentials(current, password, totp);
-		return proofs.saveProof(current, sessionHash, Action.SUPER_ADMIN_SUCCESSION_CREATE, preview.confirmationDigest());
+		return proofs.saveProof(current, sessionHash, Action.SUPER_ADMIN_SUCCESSION_CREATE,
+				preview.confirmationDigest());
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void requireCreationProof(UserAccount outgoing, SuccessionPreview preview, String proof) {
 		AccountLocks.requireCurrentSession(outgoing, authenticated.getCurrentAccount());
+
 		if (!outgoing.getUserID().equals(preview.outgoing().userID())
 				|| !sessionValidity.isValid(outgoing.getUserID(), outgoing.getSessionVersion(), activeSessionHash())) {
 			throw denied();
 		}
+
 		proofs.require(outgoing, Action.SUPER_ADMIN_SUCCESSION_CREATE, preview.confirmationDigest(), proof);
 	}
 
@@ -90,16 +103,20 @@ public class SuccessionSecurity {
 	public SuccessionConfirmation verifyConfirmation(Submission submission, SuccessionOffer offer,
 			SuccessionRevision revision, UserAccount current, String password, String totp) {
 		Instant now = clock.instant();
+
 		if (!offer.isOpenAt(now) || !offer.hasParticipant(current.getUserID()) || !matchesRevision(offer, revision)) {
 			throw denied();
 		}
+
 		AccountLocks.requireCurrentSession(current, authenticated.getCurrentAccount());
 		String sessionHash = consume(submission, current);
 		proofs.verifyCredentials(current, password, totp);
 		Instant confirmedAt = clock.instant();
+
 		if (!offer.isOpenAt(confirmedAt)) {
 			throw denied();
 		}
+
 		return new SuccessionConfirmation(offer.offerID(), current.getUserID(), revision.revision(),
 				current.getSessionVersion(), sessionHash, revision.previewDigest(), confirmedAt,
 				confirmedAt.plus(Duration.ofMinutes(5)));
@@ -115,15 +132,18 @@ public class SuccessionSecurity {
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Instant authorizeFinalization(SuccessionOffer offer, SuccessionRevision revision, SuccessionScope.Locked scope) {
+	public Instant authorizeFinalization(SuccessionOffer offer, SuccessionRevision revision,
+			SuccessionScope.Locked scope) {
 		String currentSession = activeSessionHash();
 		AccountLocks.requireCurrentSession(scope.successor(), authenticated.getCurrentAccount());
+
 		if (offer.status() != OfferStatus.ACCEPTED || scope.eligibility() != SuccessionScope.Eligibility.ELIGIBLE
 				|| !offer.tenantID().equals(scope.tenantID())
 				|| !offer.outgoingUserID().equals(scope.outgoing().getUserID())
 				|| !offer.successorUserID().equals(scope.successor().getUserID())) {
 			throw denied();
 		}
+
 		SuccessionConfirmation outgoing = linkedConfirmation(offer, revision, scope.outgoing())
 				.orElseThrow(SuccessionSecurity::denied);
 		SuccessionConfirmation successor = linkedConfirmation(offer, revision, scope.successor())
@@ -132,18 +152,22 @@ public class SuccessionSecurity {
 		Instant authorizedAt = sessionValidity.validateTogether(outgoing.userID(), outgoing.sessionVersion(),
 				outgoing.sessionIDHash(), successor.userID(), successor.sessionVersion(), successor.sessionIDHash())
 				.orElseThrow(SuccessionSecurity::denied);
+
 		if (!offer.isOpenAt(authorizedAt) || !validAt(outgoing, authorizedAt) || !validAt(successor, authorizedAt)) {
 			throw denied();
 		}
+
 		return authorizedAt;
 	}
 
 	private Optional<SuccessionConfirmation> linkedConfirmation(SuccessionOffer offer, SuccessionRevision revision,
 			UserAccount current) {
+
 		if (!offer.status().isOpen() || !matchesRevision(offer, revision) || !offer.hasParticipant(current.getUserID())
 				|| !AccountLocks.isCurrentAccount(current, current.getUserID(), current.getSessionVersion())) {
 			return Optional.empty();
 		}
+
 		return confirmations.findByOfferIDAndUserID(offer.offerID(), revision.revision(), current.getUserID())
 				.filter(found -> found.sessionVersion() == current.getSessionVersion()
 						&& found.previewDigest().equals(revision.previewDigest()));
@@ -160,20 +184,25 @@ public class SuccessionSecurity {
 
 	private String consume(Submission submission, UserAccount current) {
 		String sessionHash = activeSessionHash();
+
 		if (submission == null || !submission.userID.equals(current.getUserID())
-				|| submission.sessionVersion != current.getSessionVersion() || !submission.sessionHash.equals(sessionHash)
+				|| submission.sessionVersion != current.getSessionVersion()
+				|| !submission.sessionHash.equals(sessionHash)
 				|| !submission.used.compareAndSet(false, true)
 				|| !sessionValidity.isValid(current.getUserID(), current.getSessionVersion(), sessionHash)) {
 			throw denied();
 		}
+
 		return sessionHash;
 	}
 
 	public String activeSessionHash() {
 		String hash = sessions.getActiveSessionIDHash();
+
 		if (!SessionIDHasher.isValidHash(hash)) {
 			throw denied();
 		}
+
 		return hash;
 	}
 

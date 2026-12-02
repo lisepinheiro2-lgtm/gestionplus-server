@@ -20,6 +20,7 @@ class VoluntaryMfaMigrationTest {
 
 	@Test
 	void preservesLegacyEnrollmentPurposesWithoutTrustingHistoricalPhones() {
+
 		try (var postgres = new PostgreSQLContainer("postgres:16-alpine")
 				.withDatabaseName("fictitious_voluntary_mfa_migration").withUsername("fictitious_migration")
 				.withPassword(UUID.randomUUID().toString())
@@ -52,6 +53,7 @@ class VoluntaryMfaMigrationTest {
 					() -> jdbc.update("UPDATE account_mfa_enrollments SET purpose = 'VOLUNTARY' WHERE user_id = ?",
 							initialUser));
 		}
+
 	}
 
 	private static UUID insertLegacyEnrollment(JdbcTemplate jdbc) {
@@ -61,10 +63,12 @@ class VoluntaryMfaMigrationTest {
 				    user_email, user_phone_number)
 				VALUES (?, ?, 'ACTIVE', 'Fictitious', 'Migration', ?, '+12025550100')
 				""", userID, "legacy_" + userID, userID + "@example.invalid");
-		jdbc.update("""
-				INSERT INTO account_mfa_enrollments (user_id, enrollment_id, encrypted_secret, session_version, expires_at)
-				VALUES (?, ?, ?, 0, CURRENT_TIMESTAMP + INTERVAL '10 minutes')
-				""", userID, UUID.randomUUID(), new byte[] {1});
+		jdbc.update(
+				"""
+						INSERT INTO account_mfa_enrollments (user_id, enrollment_id, encrypted_secret, session_version, expires_at)
+						VALUES (?, ?, ?, 0, CURRENT_TIMESTAMP + INTERVAL '10 minutes')
+						""",
+				userID, UUID.randomUUID(), new byte[] { 1 });
 		return userID;
 	}
 

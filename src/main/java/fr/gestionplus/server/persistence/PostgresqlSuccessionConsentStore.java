@@ -32,8 +32,10 @@ public class PostgresqlSuccessionConsentStore implements SuccessionConsentStore 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean saveIfAbsent(SuccessionConsent consent) {
 		var offer = offers.findByIdForUpdate(consent.offerID());
+
 		if (offer.isEmpty() || !offer.get().isOpenAt(consent.acceptedAt())
-				|| !offer.get().hasParticipant(consent.userID()) || !offer.get().isCurrentRevision(consent.revision())) {
+				|| !offer.get().hasParticipant(consent.userID())
+				|| !offer.get().isCurrentRevision(consent.revision())) {
 			return false;
 		}
 
@@ -54,8 +56,9 @@ public class PostgresqlSuccessionConsentStore implements SuccessionConsentStore 
 
 	@Override
 	public List<SuccessionConsent> findByRevision(UUID offerID, long revision) {
-		return List.copyOf(jdbc.query("SELECT * FROM succession_consents WHERE offer_id = ? AND revision = ? ORDER BY user_id",
-				this::read, offerID, revision));
+		return List.copyOf(
+				jdbc.query("SELECT * FROM succession_consents WHERE offer_id = ? AND revision = ? ORDER BY user_id",
+						this::read, offerID, revision));
 	}
 
 	private SuccessionConsent read(ResultSet row, int rowNumber) throws SQLException {

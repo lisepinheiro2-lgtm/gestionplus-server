@@ -14,6 +14,7 @@ public record SmsIdentityChallenge(UUID challengeID, Binding binding, String cod
 
 	public SmsIdentityChallenge {
 		Objects.requireNonNull(binding);
+
 		if (challengeID == null || codeDigest == null
 				|| failedAttempts < 0 || failedAttempts > MAX_FAILED_ATTEMPTS
 				|| createdAt == null || expiresAt == null || sendRecoveryAt == null
@@ -24,17 +25,20 @@ public record SmsIdentityChallenge(UUID challengeID, Binding binding, String cod
 						|| !sendConfirmedAt.isBefore(sendRecoveryAt)))) {
 			throw new IllegalArgumentException("Le défi SMS est invalide.");
 		}
+
 		if (binding.purpose() == Purpose.MFA_ENROLLMENT
 				&& (!codeDigest.matches("[0-9a-f]{64}") || !expiresAt.isAfter(createdAt))) {
 			throw new IllegalArgumentException("Le défi SMS MFA est invalide.");
 		}
+
 	}
 
 	public static SmsIdentityChallenge forActivation(UUID challengeID, UUID userID, String phoneNumber,
 			UUID invitationID, String codeDigest, int failedAttempts, Instant createdAt, Instant expiresAt,
 			Instant consumedAt, Instant revokedAt, Instant sendConfirmedAt, Instant sendRecoveryAt) {
 		return new SmsIdentityChallenge(challengeID, Binding.forActivation(invitationID, userID, phoneNumber),
-				codeDigest, failedAttempts, createdAt, expiresAt, consumedAt, revokedAt, sendConfirmedAt, sendRecoveryAt);
+				codeDigest, failedAttempts, createdAt, expiresAt, consumedAt, revokedAt, sendConfirmedAt,
+				sendRecoveryAt);
 	}
 
 	public boolean isUsable(Instant now) {
@@ -60,22 +64,29 @@ public record SmsIdentityChallenge(UUID challengeID, Binding binding, String cod
 			String sessionIDHash, Long sessionVersion) {
 
 		public Binding {
+
 			if (userID == null || purpose == null || phoneNumber == null) {
 				throw new IllegalArgumentException("Le contexte du défi SMS est incomplet.");
 			}
+
 			switch (purpose) {
 			case ACCOUNT_ACTIVATION -> {
+
 				if (invitationID == null || sessionIDHash != null || sessionVersion != null) {
 					throw new IllegalArgumentException("Le contexte d'activation est invalide.");
 				}
+
 			}
 			case MFA_ENROLLMENT -> {
+
 				if (invitationID != null || !SessionIDHasher.isValidHash(sessionIDHash)
 						|| sessionVersion == null || sessionVersion < 0 || !phoneNumber.matches("\\+[0-9]{1,15}")) {
 					throw new IllegalArgumentException("Le contexte d'enrôlement MFA est invalide.");
 				}
+
 			}
 			}
+
 		}
 
 		public static Binding forActivation(UUID invitationID, UUID userID, String phoneNumber) {

@@ -107,11 +107,13 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 
 	@Test
 	void serializesQuotaChecksForConcurrentRequests() throws Exception {
+
 		try (var executor = Executors.newFixedThreadPool(2)) {
 			var start = new CountDownLatch(1);
 			Callable<Boolean> request = () -> {
 				start.await();
 				authenticate(account);
+
 				try {
 					issue();
 					return true;
@@ -120,6 +122,7 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 				} finally {
 					SecurityContextHolder.clearContext();
 				}
+
 			};
 			var first = executor.submit(request);
 			var second = executor.submit(request);
@@ -127,6 +130,7 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 
 			assertFalse(first.get(10, TimeUnit.SECONDS).equals(second.get(10, TimeUnit.SECONDS)));
 		}
+
 		assertEquals(1, challengeStore.findRecentMfaIssuances(account.getUserID(), NOW.minus(WINDOW), 10).size());
 		verify(messageSender).send(eq(MFA_ENROLLMENT), eq(account.getPhoneNumber()), anyString());
 	}
@@ -139,13 +143,14 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 		var transaction = new TransactionTemplate(transactionManager);
 		assertEquals(0, challengeStore.recordFailedAttempt(ACCOUNT_ACTIVATION, mfa.challengeID(), NOW));
 		assertFalse(challengeStore.revokeCurrent(ACCOUNT_ACTIVATION, mfa.challengeID(), NOW));
-		assertEquals(Boolean.FALSE, transaction.execute(status ->
-				challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, mfa.challengeID(), NOW)));
+		assertEquals(Boolean.FALSE, transaction
+				.execute(status -> challengeStore.consumeIfCurrent(ACCOUNT_ACTIVATION, mfa.challengeID(), NOW)));
 
 		VerifiedMfaChallenge verified = smsChallenges.verifyMfaChallenge(code).orElseThrow();
 		when(sessions.getActiveSessionIDHash()).thenReturn(OTHER_SESSION);
 		assertTrue(smsChallenges.verifyMfaChallenge(code).isEmpty());
-		assertEquals(Boolean.FALSE, transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
+		assertEquals(Boolean.FALSE,
+				transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
 		assertEquals(0, challengeStore.findCurrentMfaByUser(account.getUserID()).orElseThrow().failedAttempts());
 
 		when(sessions.getActiveSessionIDHash()).thenReturn(FIRST_SESSION);
@@ -153,8 +158,10 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 			assertTrue(smsChallenges.consumeMfaChallenge(verified).isPresent());
 			status.setRollbackOnly();
 		});
-		assertEquals(Boolean.TRUE, transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
-		assertEquals(Boolean.FALSE, transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
+		assertEquals(Boolean.TRUE,
+				transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
+		assertEquals(Boolean.FALSE,
+				transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
 	}
 
 	@Test
@@ -169,7 +176,8 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 		assertThrows(AccessDeniedException.class, () -> smsChallenges.verifyMfaChallenge(code));
 		authenticate(current);
 		assertTrue(smsChallenges.verifyMfaChallenge(code).isEmpty());
-		assertEquals(Boolean.FALSE, transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
+		assertEquals(Boolean.FALSE,
+				transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
 	}
 
 	@Test
@@ -184,7 +192,8 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 		authenticate(account(account.getUserID()));
 		assertTrue(smsChallenges.verifyMfaChallenge(code).isEmpty());
 		var transaction = new TransactionTemplate(transactionManager);
-		assertEquals(Boolean.FALSE, transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
+		assertEquals(Boolean.FALSE,
+				transaction.execute(status -> smsChallenges.consumeMfaChallenge(verified).isPresent()));
 	}
 
 	@Test
@@ -192,6 +201,7 @@ class SmsIdentityChallengePostgresqlIntegrationTest extends AbstractAccountInvit
 		issue();
 		String actualCode = sentCode();
 		String incorrectCode = actualCode.equals("000000") ? "000001" : "000000";
+
 		for (int attempt = 0; attempt < SmsIdentityChallenge.MAX_FAILED_ATTEMPTS; attempt++) {
 			assertTrue(smsChallenges.verifyMfaChallenge(incorrectCode).isEmpty());
 		}

@@ -55,7 +55,8 @@ class PrivilegedConfirmationServiceTest {
 	private final PrivilegedConfirmationService service = new PrivilegedConfirmationService(
 			new StaticListableBeanFactory().getBeanProvider(PrivilegedConfirmationVerifier.class), sessionProvider,
 			proofStore,
-			accountStore, authenticated, new CurrentPasswordVerifier(credentials, passwords), mfa, Clock.fixed(NOW, ZoneOffset.UTC));
+			accountStore, authenticated, new CurrentPasswordVerifier(credentials, passwords), mfa,
+			Clock.fixed(NOW, ZoneOffset.UTC));
 
 	@BeforeEach
 	void prepareCurrentAccountWithSuccessfulPasswordAndMfaVerification() {

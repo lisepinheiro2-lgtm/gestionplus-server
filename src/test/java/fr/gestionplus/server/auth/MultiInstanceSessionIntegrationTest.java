@@ -44,10 +44,10 @@ import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -57,10 +57,10 @@ import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 
 import fr.gestionplus.server.account.SuccessionOffer;
-import fr.gestionplus.server.support.SuccessionFixtures;
 import fr.gestionplus.server.persistence.RedisSecuritySupport;
 import fr.gestionplus.server.support.IsolatedClusterApplication;
 import fr.gestionplus.server.support.SecurityTestRedis;
+import fr.gestionplus.server.support.SuccessionFixtures;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -230,28 +230,37 @@ class MultiInstanceSessionIntegrationTest {
 			var revision = SuccessionFixtures.revision(pending, 1, List.of(), now.toInstant());
 			String digest = revision.previewDigest();
 			Map<UUID, String> sessions = Map.of(outgoing.id(), outgoingSession, successor.id(), successorSession);
-			new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
-				jdbc.update("""
-						INSERT INTO succession_offers
-						    (offer_id, tenant_id, outgoing_user_id, successor_user_id, admin_roles_to_transfer,
-						     current_revision, status, created_at, expires_at)
-						VALUES (?, ?, ?, ?, '{}'::uuid[], 1, 'PENDING', ?, ?)
-						""", offer, tenant, outgoing.id(), successor.id(), now, now.plusHours(24));
-				jdbc.update("""
-						INSERT INTO succession_revisions (offer_id, revision, preview, preview_digest, created_at)
-						VALUES (?, 1, CAST(? AS jsonb), ?, ?)
-						""", offer, JSON.writeValueAsString(revision.preview()), digest, now);
-				for (var session : sessions.entrySet()) {
-					jdbc.update("INSERT INTO succession_consents (offer_id, revision, user_id, accepted_at) VALUES (?, 1, ?, ?)",
-							offer, session.getKey(), now);
-					jdbc.update("""
-							INSERT INTO succession_confirmations
-							    (offer_id, user_id, revision, session_version, session_id_hash, preview_digest, confirmed_at, expires_at)
-							VALUES (?, ?, 1, 0, ?, ?, ?, ?)
-							""", offer, session.getKey(), SessionIDHasher.hash(session.getValue()), digest, now, now.plusMinutes(5));
-				}
-				jdbc.update("UPDATE succession_offers SET status = 'ACCEPTED' WHERE offer_id = ?", offer);
-			});
+			new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()))
+					.executeWithoutResult(status -> {
+						jdbc.update("""
+								INSERT INTO succession_offers
+								    (offer_id, tenant_id, outgoing_user_id, successor_user_id, admin_roles_to_transfer,
+								     current_revision, status, created_at, expires_at)
+								VALUES (?, ?, ?, ?, '{}'::uuid[], 1, 'PENDING', ?, ?)
+								""", offer, tenant, outgoing.id(), successor.id(), now, now.plusHours(24));
+						jdbc.update(
+								"""
+										INSERT INTO succession_revisions (offer_id, revision, preview, preview_digest, created_at)
+										VALUES (?, 1, CAST(? AS jsonb), ?, ?)
+										""",
+								offer, JSON.writeValueAsString(revision.preview()), digest, now);
+
+						for (var session : sessions.entrySet()) {
+							jdbc.update(
+									"INSERT INTO succession_consents (offer_id, revision, user_id, accepted_at) VALUES (?, 1, ?, ?)",
+									offer, session.getKey(), now);
+							jdbc.update(
+									"""
+											INSERT INTO succession_confirmations
+											    (offer_id, user_id, revision, session_version, session_id_hash, preview_digest, confirmed_at, expires_at)
+											VALUES (?, ?, 1, 0, ?, ?, ?, ?)
+											""",
+									offer, session.getKey(), SessionIDHasher.hash(session.getValue()), digest, now,
+									now.plusMinutes(5));
+						}
+
+						jdbc.update("UPDATE succession_offers SET status = 'ACCEPTED' WHERE offer_id = ?", offer);
+					});
 
 			var firstResult = successorClient.sendAsync(finalization(firstUrl, offer),
 					HttpResponse.BodyHandlers.discarding());
@@ -277,23 +286,28 @@ class MultiInstanceSessionIntegrationTest {
 	@Order(32)
 	void successionConfirmationQuotaIsSharedAcrossSessionsAndJvmInstances() throws Exception {
 		var participant = account();
+
 		try (var firstSession = client(); var secondSession = client()) {
 			assertEquals(200, login(firstSession, firstUrl, firstUrl, participant.name(), PASSWORD).statusCode());
 			assertEquals(200, login(secondSession, secondUrl, secondUrl, participant.name(), PASSWORD).statusCode());
+
 			for (int attempt = 0; attempt < 5; attempt++) {
 				boolean first = attempt % 2 == 0;
 				assertEquals(204, successionQuota(first ? firstSession : secondSession, first ? firstUrl : secondUrl)
 						.statusCode());
 			}
+
 			var rejected = successionQuota(secondSession, secondUrl);
 			assertEquals(429, rejected.statusCode());
 			assertTrue(Long.parseLong(rejected.headers().firstValue("Retry-After").orElseThrow()) > 0);
 		}
+
 	}
 
 	private HttpResponse<Void> successionQuota(HttpClient client, URI instance) throws Exception {
 		return client.send(HttpRequest.newBuilder(instance.resolve("/api/auth/me"))
-				.header("X-Cluster-Test-Succession-Quota", "true").GET().build(), HttpResponse.BodyHandlers.discarding());
+				.header("X-Cluster-Test-Succession-Quota", "true").GET().build(),
+				HttpResponse.BodyHandlers.discarding());
 	}
 
 	private static HttpRequest finalization(URI base, UUID offerID) {
@@ -776,6 +790,7 @@ class MultiInstanceSessionIntegrationTest {
 
 		int firstResult;
 		int secondResult;
+
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			var firstRequest = executor.submit(() -> jsonPost(clientOne, firstUrl, VOLUNTARY_REQUEST_PATH,
 					credentials, csrfOne));
@@ -784,6 +799,7 @@ class MultiInstanceSessionIntegrationTest {
 			firstResult = firstRequest.get(25, TimeUnit.SECONDS).statusCode();
 			secondResult = secondRequest.get(25, TimeUnit.SECONDS).statusCode();
 		}
+
 		assertEquals(List.of(204, 429), java.util.stream.Stream.of(firstResult, secondResult).sorted().toList());
 		assertEquals(1, jdbc.queryForObject("""
 				SELECT COUNT(*) FROM sms_identity_challenges WHERE user_id = ? AND purpose = 'MFA_ENROLLMENT'
@@ -791,9 +807,11 @@ class MultiInstanceSessionIntegrationTest {
 
 		String invalidPassword = JSON.createObjectNode().put("password", "fictitious-incorrect-password").toString();
 		assertEquals(403, jsonPost(clientOne, firstUrl, VOLUNTARY_REQUEST_PATH, invalidPassword, csrfOne).statusCode());
-		assertEquals(403, jsonPost(clientTwo, secondUrl, VOLUNTARY_REQUEST_PATH, invalidPassword, csrfTwo).statusCode());
+		assertEquals(403,
+				jsonPost(clientTwo, secondUrl, VOLUNTARY_REQUEST_PATH, invalidPassword, csrfTwo).statusCode());
 		assertEquals(403, jsonPost(clientOne, firstUrl, VOLUNTARY_REQUEST_PATH, invalidPassword, csrfOne).statusCode());
-		assertEquals(429, jsonPost(clientTwo, secondUrl, VOLUNTARY_REQUEST_PATH, invalidPassword, csrfTwo).statusCode());
+		assertEquals(429,
+				jsonPost(clientTwo, secondUrl, VOLUNTARY_REQUEST_PATH, invalidPassword, csrfTwo).statusCode());
 
 		HttpClient winner = firstResult == 204 ? clientOne : clientTwo;
 		HttpClient other = firstResult == 204 ? clientTwo : clientOne;
@@ -807,11 +825,13 @@ class MultiInstanceSessionIntegrationTest {
 		UUID enrollmentID = UUID.fromString(JSON.readTree(begin.body()).get("enrollmentID").asString());
 		byte[] secret = enrollmentSecret(account, enrollmentID);
 		String totp;
+
 		try {
 			totp = TotpCodes.atStep(secret, Instant.now().getEpochSecond() / 30);
 		} finally {
 			java.util.Arrays.fill(secret, (byte) 0);
 		}
+
 		String completion = JSON.createObjectNode().put("enrollmentID", enrollmentID.toString())
 				.put("code", totp).toString();
 		assertEquals(403, jsonPost(other, remoteNode, VOLUNTARY_COMPLETE_PATH, completion, otherCsrf).statusCode());

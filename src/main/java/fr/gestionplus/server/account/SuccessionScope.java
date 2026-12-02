@@ -36,7 +36,8 @@ public class SuccessionScope {
 	private final SuccessionOfferStore offers;
 
 	public SuccessionScope(OrganizationalStructureStore structures, StructureMembershipStore memberships,
-			TenantOrganizationStore tenants, AuthorizationService authorization, StructureAdminTransferService adminTransfer,
+			TenantOrganizationStore tenants, AuthorizationService authorization,
+			StructureAdminTransferService adminTransfer,
 			SuccessionOfferStore offers) {
 		this.structures = structures;
 		this.memberships = memberships;
@@ -48,15 +49,18 @@ public class SuccessionScope {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Locked lock(UUID tenantID, UUID outgoingID, UUID successorID) {
+
 		if (tenantID == null || outgoingID == null || successorID == null || outgoingID.equals(successorID)) {
 			throw new AccessDeniedException("Participants de succession invalides.");
 		}
 
 		List<UUID> structureIDs = structures.findIDsByTenant(tenantID).stream().sorted().toList();
+
 		for (UUID structureID : structureIDs) {
 			structures.findByIdForUpdate(structureID).filter(structure -> tenantID.equals(structure.getTenantID()))
 					.orElseThrow(SuccessionScope::scopeChanged);
 		}
+
 		Map<UUID, UserAccount> accounts = adminTransfer.lockAccounts(outgoingID, successorID);
 		UserAccount outgoing = accounts.get(outgoingID);
 		UserAccount successor = accounts.get(successorID);
@@ -69,13 +73,16 @@ public class SuccessionScope {
 
 		PrivilegedAccountSnapshot outgoingSnapshot = adminTransfer.snapshot(outgoing, tenantID);
 		PrivilegedAccountSnapshot successorSnapshot = adminTransfer.snapshot(successor, tenantID);
-		Eligibility eligibility = eligibility(tenant, structureIDs, outgoing, successor, outgoingSnapshot, successorSnapshot);
-		return new Locked(tenantID, structureIDs, outgoing, successor, outgoingSnapshot, successorSnapshot, eligibility);
+		Eligibility eligibility = eligibility(tenant, structureIDs, outgoing, successor, outgoingSnapshot,
+				successorSnapshot);
+		return new Locked(tenantID, structureIDs, outgoing, successor, outgoingSnapshot, successorSnapshot,
+				eligibility);
 	}
 
 	/**
-	 * Checks participant membership without taking a proposal lock first. The caller must require an active HTTP session.
-	 * The returned snapshots belong to the current transaction. An eligibility loss can be used to commit a closure.
+	 * Checks participant membership without taking a proposal lock first. The
+	 * caller must require an active HTTP session. The returned snapshots belong to
+	 * the current transaction. An eligibility loss can be used to commit a closure.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public LockedOffer lockOfferForParticipant(UUID offerID, UserAccount principal) {
@@ -94,6 +101,7 @@ public class SuccessionScope {
 
 	public SuccessionPreview preview(Locked current, Set<UUID> selected) {
 		Set<UUID> choices = Set.copyOf(selected);
+
 		if (current.eligibility() != Eligibility.ELIGIBLE || !unavailableAdminChoices(current, choices).isEmpty()) {
 			throw new AccessDeniedException("Le périmètre du transfert doit être revu.");
 		}
@@ -102,10 +110,12 @@ public class SuccessionScope {
 		Assignments successorBefore = priorAssignments(current.successorSnapshot(), false);
 		List<LocalRoles> outgoingAfter = new ArrayList<>(outgoingBefore.memberships());
 		List<LocalRoles> successorAfter = new ArrayList<>(successorBefore.memberships());
+
 		for (UUID structureID : choices) {
 			outgoingAfter.removeIf(membership -> membership.structureID().equals(structureID));
 			Set<UserRole> retainedRoles = new HashSet<>(outgoingBefore.rolesIn(structureID));
 			retainedRoles.remove(UserRole.ADMIN);
+
 			if (!retainedRoles.isEmpty()) {
 				outgoingAfter.add(new LocalRoles(structureID, List.copyOf(retainedRoles)));
 			}
@@ -115,38 +125,49 @@ public class SuccessionScope {
 			successorRoles.add(UserRole.ADMIN);
 			successorAfter.add(new LocalRoles(structureID, List.copyOf(successorRoles)));
 		}
+
 		boolean disabled = outgoingAfter.stream().allMatch(membership -> membership.roles().isEmpty());
+
 		if (disabled) {
 			outgoingAfter.clear();
 		}
+
 		Set<UUID> affectedStructures = new HashSet<>(choices);
 		outgoingBefore.memberships().forEach(membership -> affectedStructures.add(membership.structureID()));
 		successorBefore.memberships().forEach(membership -> affectedStructures.add(membership.structureID()));
 		return new SuccessionPreview(current.tenantID(), List.copyOf(affectedStructures),
-				new Participant(current.outgoing().getUserID(), outgoingBefore, new Assignments(true, false, outgoingAfter)),
-				new Participant(current.successor().getUserID(), successorBefore, new Assignments(true, true, successorAfter)),
+				new Participant(current.outgoing().getUserID(), outgoingBefore,
+						new Assignments(true, false, outgoingAfter)),
+				new Participant(current.successor().getUserID(), successorBefore,
+						new Assignments(true, true, successorAfter)),
 				List.copyOf(choices), disabled);
 	}
 
 	private Eligibility eligibility(TenantOrganization tenant, List<UUID> structureIDs, UserAccount outgoing,
-			UserAccount successor, PrivilegedAccountSnapshot outgoingSnapshot, PrivilegedAccountSnapshot successorSnapshot) {
+			UserAccount successor, PrivilegedAccountSnapshot outgoingSnapshot,
+			PrivilegedAccountSnapshot successorSnapshot) {
 		UUID outgoingID = outgoing.getUserID();
 		UUID successorID = successor.getUserID();
+
 		if (!tenant.getSuperAdminUserID().equals(outgoingID) || authorization.isDesignatedSuperAdmin(successorID)) {
 			return Eligibility.SUPER_ADMIN_ASSIGNMENT_CHANGED;
 		}
+
 		if (outgoing.getStatu() != UserAccountStatus.ACTIVE || successor.getStatu() != UserAccountStatus.ACTIVE) {
 			return Eligibility.INACTIVE_PARTICIPANT;
 		}
+
 		if (!authorization.hasTenantMembership(outgoingID, tenant.getTenantID())
 				|| !authorization.hasTenantMembership(successorID, tenant.getTenantID())) {
 			return Eligibility.MISSING_TENANT_MEMBERSHIP;
 		}
+
 		if (!structureIDs.containsAll(memberships.findStructureIDsByUser(outgoingID))
 				|| !structureIDs.containsAll(memberships.findStructureIDsByUser(successorID))
 				|| hasInvalidLocalRole(outgoingSnapshot) || hasInvalidLocalRole(successorSnapshot)) {
 			return Eligibility.OUTSIDE_SUPPORTED_SCOPE;
 		}
+
 		return Eligibility.ELIGIBLE;
 	}
 
@@ -156,11 +177,13 @@ public class SuccessionScope {
 	}
 
 	private static boolean hasInvalidLocalRole(PrivilegedAccountSnapshot snapshot) {
-		return snapshot.memberships().stream().anyMatch(membership -> membership.roles().contains(UserRole.SUPER_ADMIN));
+		return snapshot.memberships().stream()
+				.anyMatch(membership -> membership.roles().contains(UserRole.SUPER_ADMIN));
 	}
 
 	private static ConcurrencyFailureException scopeChanged() {
-		return new ConcurrencyFailureException("Les structures de l’organisation ont changé pendant leur verrouillage.");
+		return new ConcurrencyFailureException(
+				"Les structures de l’organisation ont changé pendant leur verrouillage.");
 	}
 
 	private static AccessDeniedException offerDenied() {
@@ -176,7 +199,8 @@ public class SuccessionScope {
 	}
 
 	public record Locked(UUID tenantID, List<UUID> structureIDs, UserAccount outgoing, UserAccount successor,
-			PrivilegedAccountSnapshot outgoingSnapshot, PrivilegedAccountSnapshot successorSnapshot, Eligibility eligibility) {
+			PrivilegedAccountSnapshot outgoingSnapshot, PrivilegedAccountSnapshot successorSnapshot,
+			Eligibility eligibility) {
 
 		public UserAccount requireParticipant(UserAccount principal) {
 			UserAccount participant = outgoing.getUserID().equals(principal.getUserID()) ? outgoing : successor;

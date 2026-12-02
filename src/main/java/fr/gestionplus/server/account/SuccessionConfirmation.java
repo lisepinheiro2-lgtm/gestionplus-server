@@ -6,7 +6,8 @@ import java.util.UUID;
 
 import fr.gestionplus.server.auth.SessionIDHasher;
 
-public record SuccessionConfirmation(UUID offerID, UUID userID, long revision, long sessionVersion, String sessionIDHash,
+public record SuccessionConfirmation(UUID offerID, UUID userID, long revision, long sessionVersion,
+		String sessionIDHash,
 		String previewDigest, Instant confirmedAt, Instant expiresAt) {
 
 	public SuccessionConfirmation {

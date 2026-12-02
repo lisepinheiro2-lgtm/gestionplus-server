@@ -3,9 +3,8 @@ package fr.gestionplus.server.account;
 import java.time.Instant;
 import java.util.UUID;
 
-import fr.gestionplus.server.auth.SessionIDHasher;
-
 import fr.gestionplus.server.account.PrivilegedConfirmationVerifier.Action;
+import fr.gestionplus.server.auth.SessionIDHasher;
 
 public interface PrivilegedConfirmationProofStore {
 

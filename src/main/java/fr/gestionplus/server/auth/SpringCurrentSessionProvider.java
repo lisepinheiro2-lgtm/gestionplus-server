@@ -32,6 +32,7 @@ public class SpringCurrentSessionProvider implements CurrentSessionProvider {
 	private HttpSession currentSession() {
 		RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
 		return attributes instanceof ServletRequestAttributes servlet
-				? servlet.getRequest().getSession(false) : null;
+				? servlet.getRequest().getSession(false)
+				: null;
 	}
 }

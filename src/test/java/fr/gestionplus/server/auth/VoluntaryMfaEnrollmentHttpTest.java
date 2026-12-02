@@ -41,9 +41,9 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
-import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -59,7 +59,8 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(properties = {
 		"spring.datasource.url=jdbc:tc:postgresql:16-alpine:///fictitious_voluntary_mfa_http",
 		"spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-		"spring.datasource.username=test", "spring.datasource.password=test", "gestionplus.activation.expiry-enabled=false",
+		"spring.datasource.username=test", "spring.datasource.password=test",
+		"gestionplus.activation.expiry-enabled=false",
 		"gestionplus.activation.challenge-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 		"gestionplus.mfa.key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" })
 @AutoConfigureMockMvc
@@ -161,7 +162,8 @@ class VoluntaryMfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 		request(first, PASSWORD).andExpect(status().isNoContent());
 		now.set(NOW.plusSeconds(121));
 		request(other, PASSWORD).andExpect(status().isTooManyRequests())
-				.andExpect(header().string("Retry-After", "779")).andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
+				.andExpect(header().string("Retry-After", "779"))
+				.andExpect(jsonPath("$.code").value("TOO_MANY_REQUESTS"));
 		assertEquals(3, challenges.findRecentMfaIssuances(userID, NOW.minusSeconds(1), 10).size());
 	}
 
@@ -190,9 +192,11 @@ class VoluntaryMfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 		Csrf other = login();
 		request(first, PASSWORD).andExpect(status().isNoContent());
 		UUID enrollmentID = enrollment(first);
+
 		for (int attempt = 0; attempt < 4; attempt++) {
 			request(other, "fictitious-wrong-password").andExpect(status().isForbidden());
 		}
+
 		clearInvocations(accounts);
 		request(first, PASSWORD).andExpect(status().isTooManyRequests())
 				.andExpect(header().exists("Retry-After"));
@@ -201,6 +205,7 @@ class VoluntaryMfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 		for (int attempt = 0; attempt < 5; attempt++) {
 			complete(first, enrollmentID, "malformed").andExpect(status().isForbidden());
 		}
+
 		clearInvocations(accounts);
 		complete(other, enrollmentID, totp(enrollmentID)).andExpect(status().isTooManyRequests())
 				.andExpect(header().exists("Retry-After"));
@@ -270,7 +275,7 @@ class VoluntaryMfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 		String code = totp(enrollmentID);
 		UUID recoveryID = UUID.randomUUID();
 		jdbc.update("INSERT INTO account_mfa_state (user_id, last_accepted_step) VALUES (?, -1)", userID);
-		mfaStore.saveEnrollment(new EnrollmentState(recoveryID, userID, new byte[] {1}, 0, NOW.plusSeconds(600),
+		mfaStore.saveEnrollment(new EnrollmentState(recoveryID, userID, new byte[] { 1 }, 0, NOW.plusSeconds(600),
 				RECOVERY, null));
 		lifetime.start(first.session(), true);
 
@@ -319,16 +324,19 @@ class VoluntaryMfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 	private Csrf login() throws Exception {
 		Csrf csrf = csrf(null);
 		mvc.perform(post("/login").session(csrf.session()).header(csrf.header(), csrf.token())
-				.contentType("application/x-www-form-urlencoded").param("username", userName).param("password", PASSWORD))
+				.contentType("application/x-www-form-urlencoded").param("username", userName)
+				.param("password", PASSWORD))
 				.andExpect(status().isOk());
 		return csrf(csrf.session());
 	}
 
 	private Csrf csrf(MockHttpSession session) throws Exception {
 		var request = get("/api/auth/csrf");
+
 		if (session != null) {
 			request.session(session);
 		}
+
 		var result = mvc.perform(request).andExpect(status().isOk()).andReturn();
 		JsonNode body = JSON.readTree(result.getResponse().getContentAsString());
 		return new Csrf((MockHttpSession) result.getRequest().getSession(false), body.get("headerName").asString(),
@@ -354,18 +362,21 @@ class VoluntaryMfaEnrollmentHttpTest extends AuditStorageIntegrationTest {
 	}
 
 	private UUID enrollment(Csrf csrf) throws Exception {
-		String body = begin(csrf, smsCode.get()).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String body = begin(csrf, smsCode.get()).andExpect(status().isOk()).andReturn().getResponse()
+				.getContentAsString();
 		return UUID.fromString(JSON.readTree(body).get("enrollmentID").asString());
 	}
 
 	private String totp(UUID enrollmentID) {
 		byte[] secret = cipher.decrypt(userID, enrollmentID,
 				mfaStore.findEnrollment(userID, VOLUNTARY).orElseThrow().encryptedSecret());
+
 		try {
 			return TotpCodes.atStep(secret, now.get().getEpochSecond() / 30);
 		} finally {
 			Arrays.fill(secret, (byte) 0);
 		}
+
 	}
 
 	private int auditCount(String action, String result) {

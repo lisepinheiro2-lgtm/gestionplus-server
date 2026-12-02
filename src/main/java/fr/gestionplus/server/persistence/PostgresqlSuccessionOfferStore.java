@@ -41,6 +41,7 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void create(SuccessionOffer offer, SuccessionRevision initialRevision) {
+
 		if (offer.status() != OfferStatus.PENDING || offer.currentRevision() != 1 || initialRevision.revision() != 1
 				|| !initialRevision.offerID().equals(offer.offerID())
 				|| !initialRevision.preview().adminRolesToTransfer().equals(offer.adminRolesToTransfer())
@@ -49,16 +50,19 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 		}
 
 		for (UUID userID : List.of(offer.outgoingUserID(), offer.successorUserID()).stream().sorted().toList()) {
+
 			if (jdbc.queryForList("SELECT user_id FROM user_accounts WHERE user_id = ? FOR KEY SHARE",
 					UUID.class, userID).isEmpty()) {
 				throw denied();
 			}
+
 		}
 
 		List<UUID> holders = jdbc.queryForList("""
 				SELECT super_admin_user_id FROM tenant_organizations WHERE tenant_id = ? FOR UPDATE
 				""", UUID.class, offer.tenantID());
 		Instant now = clock.instant();
+
 		if (holders.isEmpty() || !offer.outgoingUserID().equals(holders.getFirst()) || !offer.isOpenAt(now)) {
 			throw denied();
 		}
@@ -74,9 +78,11 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 				ON CONFLICT (tenant_id) WHERE status IN ('PENDING', 'ACCEPTED') DO NOTHING
 				""", offer.offerID(), offer.tenantID(), offer.outgoingUserID(), offer.successorUserID(),
 				uuidArray(offer.adminRolesToTransfer()), atUtc(offer.createdAt()), atUtc(offer.expiresAt()));
+
 		if (inserted != 1) {
 			throw denied();
 		}
+
 		revisions.create(initialRevision);
 	}
 
@@ -112,13 +118,17 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean advanceRevision(UUID offerID, long expectedRevision, SuccessionRevision next) {
+
 		if (!next.offerID().equals(offerID) || next.revision() != Math.incrementExact(expectedRevision)) {
 			throw new IllegalArgumentException("La révision doit suivre immédiatement la précédente.");
 		}
+
 		Instant now = clock.instant();
+
 		if (next.createdAt().isAfter(now)) {
 			return false;
 		}
+
 		int changed = jdbc.update("""
 				UPDATE succession_offers SET current_revision = ?, admin_roles_to_transfer = CAST(? AS uuid[]),
 				    status = 'PENDING'
@@ -129,9 +139,11 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 				        AND old.preview_digest <> ? AND old.created_at <= ?)
 				""", next.revision(), uuidArray(next.preview().adminRolesToTransfer()), offerID, expectedRevision,
 				atUtc(now), next.previewDigest(), atUtc(next.createdAt()));
+
 		if (changed == 0) {
 			return false;
 		}
+
 		revisions.create(next);
 		return true;
 	}
@@ -140,9 +152,12 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean markAccepted(UUID offerID, long expectedRevision, Instant acceptedAt) {
 		var current = findByIdForUpdate(offerID);
-		if (current.isEmpty() || !current.get().isOpenAt(acceptedAt) || !current.get().isCurrentRevision(expectedRevision)) {
+
+		if (current.isEmpty() || !current.get().isOpenAt(acceptedAt)
+				|| !current.get().isCurrentRevision(expectedRevision)) {
 			return false;
 		}
+
 		return jdbc.update("""
 				UPDATE succession_offers SET status = 'ACCEPTED'
 				WHERE offer_id = ? AND status = 'PENDING' AND expires_at > ?
@@ -172,9 +187,11 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean complete(UUID offerID, long expectedRevision, Instant authorizedAt) {
+
 		if (findByIdForUpdate(offerID).isEmpty()) {
 			return false;
 		}
+
 		return jdbc.update("""
 				UPDATE succession_offers SET status = 'COMPLETED', closure_reason = 'TRANSFERRED', closed_at = ?
 				WHERE offer_id = ? AND current_revision = ? AND status = 'ACCEPTED'
@@ -187,9 +204,11 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 
 	private SuccessionOffer read(ResultSet row, int rowNumber) throws SQLException {
 		Array roles = row.getArray("admin_roles_to_transfer");
+
 		try {
 			String reason = row.getString("closure_reason");
-			return new SuccessionOffer(row.getObject("offer_id", UUID.class), row.getObject("outgoing_user_id", UUID.class),
+			return new SuccessionOffer(row.getObject("offer_id", UUID.class),
+					row.getObject("outgoing_user_id", UUID.class),
 					row.getObject("successor_user_id", UUID.class), row.getObject("tenant_id", UUID.class),
 					Arrays.stream((Object[]) roles.getArray()).map(UUID.class::cast).toList(),
 					row.getObject("current_revision", Long.class), OfferStatus.valueOf(row.getString("status")),
@@ -198,6 +217,7 @@ public class PostgresqlSuccessionOfferStore implements SuccessionOfferStore {
 		} finally {
 			roles.free();
 		}
+
 	}
 
 	private static String uuidArray(List<UUID> ids) {

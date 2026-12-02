@@ -10,10 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.time.OffsetDateTime;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -47,14 +47,14 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.PortBinding;
 import com.github.dockerjava.api.model.Ports;
 
+import fr.gestionplus.server.account.SuccessionConfirmation;
+import fr.gestionplus.server.account.SuccessionConsent;
 import fr.gestionplus.server.account.SuccessionOffer;
 import fr.gestionplus.server.account.SuccessionOffer.ClosureReason;
-import fr.gestionplus.server.account.SuccessionConsent;
-import fr.gestionplus.server.account.SuccessionConfirmation;
-import fr.gestionplus.server.account.SuccessionRevision;
-import fr.gestionplus.server.support.SuccessionFixtures;
 import fr.gestionplus.server.account.SuccessionOffer.OfferStatus;
 import fr.gestionplus.server.account.SuccessionOfferStore;
+import fr.gestionplus.server.account.SuccessionRevision;
+import fr.gestionplus.server.support.SuccessionFixtures;
 import fr.gestionplus.server.support.SuccessionOfferCreationProcess;
 
 @Testcontainers
@@ -108,12 +108,14 @@ class SuccessionOfferPostgresqlIntegrationTest {
 				    (offer_id, user_id, session_version, session_id_hash, preview_digest, confirmed_at, expires_at)
 				VALUES (?, ?, 0, ?, ?, ?, ?)
 				""", legacyOfferID, legacy.outgoing(), "a".repeat(64), "b".repeat(64), created, created.plusMinutes(5));
-		jdbcTemplate.update("""
-				INSERT INTO privileged_confirmation_proofs
-				    (user_id, action, session_version, preview_digest, proof_hash, created_at, expires_at, session_id_hash)
-				VALUES (?, 'SUPER_ADMIN_SUCCESSION_CREATE', 0, ?, ?, ?, ?, ?),
-				       (?, 'STRUCTURE_ADMIN_TRANSFER', 0, ?, ?, ?, ?, ?)
-				""", legacy.outgoing(), "b".repeat(64), "c".repeat(64), created, created.plusMinutes(5), "a".repeat(64),
+		jdbcTemplate.update(
+				"""
+						INSERT INTO privileged_confirmation_proofs
+						    (user_id, action, session_version, preview_digest, proof_hash, created_at, expires_at, session_id_hash)
+						VALUES (?, 'SUPER_ADMIN_SUCCESSION_CREATE', 0, ?, ?, ?, ?, ?),
+						       (?, 'STRUCTURE_ADMIN_TRANSFER', 0, ?, ?, ?, ?, ?)
+						""",
+				legacy.outgoing(), "b".repeat(64), "c".repeat(64), created, created.plusMinutes(5), "a".repeat(64),
 				legacy.outgoing(), "b".repeat(64), "d".repeat(64), created, created.plusMinutes(5), "a".repeat(64));
 		Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
 		var manager = new DataSourceTransactionManager(source);
@@ -144,9 +146,11 @@ class SuccessionOfferPostgresqlIntegrationTest {
 		assertEquals(List.of(), revisions().findHistory(legacyOfferID));
 		assertEquals(List.of(), consents().findByRevision(legacyOfferID, 1));
 		assertEquals(1, jdbcTemplate.queryForObject(
-				"SELECT count(*) FROM succession_legacy_confirmations WHERE offer_id = ?", Integer.class, legacyOfferID));
+				"SELECT count(*) FROM succession_legacy_confirmations WHERE offer_id = ?", Integer.class,
+				legacyOfferID));
 		assertEquals(List.of("STRUCTURE_ADMIN_TRANSFER"), jdbcTemplate.queryForList(
-				"SELECT action FROM privileged_confirmation_proofs WHERE user_id = ?", String.class, legacy.outgoingUserID()));
+				"SELECT action FROM privileged_confirmation_proofs WHERE user_id = ?", String.class,
+				legacy.outgoingUserID()));
 		assertTrue(offerStore.findByParticipant(legacy.outgoingUserID()).contains(legacy));
 		assertFalse(close(legacy, ClosureReason.CANCELLED_BY_OUTGOING));
 	}
@@ -158,7 +162,8 @@ class SuccessionOfferPostgresqlIntegrationTest {
 				    admin_roles_to_transfer, preview_digest, status, created_at, expires_at)
 				VALUES (?, ?, ?, ?, '{}'::uuid[], ?, ?, ?, ?)
 				""", id, participants.tenant(), participants.outgoing(), participants.successor(), "b".repeat(64),
-				status, LEGACY_CREATED.atOffset(ZoneOffset.UTC), LEGACY_CREATED.plusSeconds(86400).atOffset(ZoneOffset.UTC));
+				status, LEGACY_CREATED.atOffset(ZoneOffset.UTC),
+				LEGACY_CREATED.plusSeconds(86400).atOffset(ZoneOffset.UTC));
 		return id;
 	}
 
@@ -432,7 +437,8 @@ class SuccessionOfferPostgresqlIntegrationTest {
 	}
 
 	private static SuccessionOfferStore store(JdbcTemplate jdbcTemplate, DataSourceTransactionManager manager) {
-		ProxyFactory proxy = new ProxyFactory(new PostgresqlSuccessionOfferStore(jdbcTemplate, CLOCK, new PostgresqlSuccessionRevisionStore(jdbcTemplate)));
+		ProxyFactory proxy = new ProxyFactory(new PostgresqlSuccessionOfferStore(jdbcTemplate, CLOCK,
+				new PostgresqlSuccessionRevisionStore(jdbcTemplate)));
 		proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
 		return (SuccessionOfferStore) proxy.getProxy();
 	}
@@ -483,10 +489,12 @@ class SuccessionOfferPostgresqlIntegrationTest {
 
 	private static void confirm(SuccessionOffer offer, Instant at) {
 		transaction.executeWithoutResult(status -> {
+
 			for (UUID participant : List.of(offer.outgoingUserID(), offer.successorUserID())) {
 				confirmations().replaceCurrent(new SuccessionConfirmation(offer.offerID(), participant, 1, 0,
 						"e".repeat(64), initial(offer).previewDigest(), at, at.plusSeconds(300)));
 			}
+
 		});
 	}
 
@@ -539,14 +547,17 @@ class SuccessionOfferPostgresqlIntegrationTest {
 		create(offer);
 		assertTrue(accept(offer));
 		assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-				"UPDATE succession_revisions SET created_at = created_at + INTERVAL '1 second' WHERE offer_id = ?", offer.offerID()));
+				"UPDATE succession_revisions SET created_at = created_at + INTERVAL '1 second' WHERE offer_id = ?",
+				offer.offerID()));
 		assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
 				"DELETE FROM succession_consents WHERE offer_id = ?", offer.offerID()));
 		assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-				"UPDATE succession_offers SET expires_at = expires_at + INTERVAL '1 day' WHERE offer_id = ?", offer.offerID()));
+				"UPDATE succession_offers SET expires_at = expires_at + INTERVAL '1 day' WHERE offer_id = ?",
+				offer.offerID()));
 		assertTrue(close(offer, ClosureReason.WITHDRAWN_BY_SUCCESSOR));
 		assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
-				"UPDATE succession_offers SET status = 'PENDING', closure_reason = NULL, closed_at = NULL WHERE offer_id = ?", offer.offerID()));
+				"UPDATE succession_offers SET status = 'PENDING', closure_reason = NULL, closed_at = NULL WHERE offer_id = ?",
+				offer.offerID()));
 	}
 
 	private static SuccessionOffer offer(Participants participants) {

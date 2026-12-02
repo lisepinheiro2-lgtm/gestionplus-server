@@ -28,8 +28,8 @@ import fr.gestionplus.server.account.SuccessionScope;
 import fr.gestionplus.server.account.SuccessionSecurity;
 import fr.gestionplus.server.account.SuccessionTransaction;
 import fr.gestionplus.server.account.SuccessionTransfer;
-import fr.gestionplus.server.auth.RequestRateLimitExceededException;
 import fr.gestionplus.server.auth.CompromisedPasswordChecker;
+import fr.gestionplus.server.auth.RequestRateLimitExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -63,9 +63,11 @@ public final class IsolatedClusterApplication {
 		@Bean
 		SmsMessageSender isolatedMessageSender() {
 			return (purpose, phone, code) -> {
+
 				if (purpose != Purpose.MFA_ENROLLMENT) {
 					throw new IllegalStateException("Les envois d’activation sont interdits dans cette validation.");
 				}
+
 			};
 		}
 
@@ -101,6 +103,7 @@ public final class IsolatedClusterApplication {
 								throws Exception {
 
 							if ("true".equals(request.getHeader("X-Cluster-Test-Succession-Quota"))) {
+
 								try {
 									security.beginSubmission();
 									response.setStatus(204);
@@ -108,6 +111,7 @@ public final class IsolatedClusterApplication {
 									response.setHeader("Retry-After", Long.toString(limited.retryAfterSeconds()));
 									response.setStatus(429);
 								}
+
 								return false;
 							}
 
@@ -135,8 +139,10 @@ public final class IsolatedClusterApplication {
 								try {
 									transaction.execute(() -> {
 										var offer = offers.findById(target).orElseThrow();
-										var locked = scope.lock(offer.tenantID(), offer.outgoingUserID(), offer.successorUserID());
-										return transfer.transferConfirmed(locked, target, revisions.find(target, 1).orElseThrow());
+										var locked = scope.lock(offer.tenantID(), offer.outgoingUserID(),
+												offer.successorUserID());
+										return transfer.transferConfirmed(locked, target,
+												revisions.find(target, 1).orElseThrow());
 									});
 									response.setStatus(204);
 								} catch (AccessDeniedException denied) {
